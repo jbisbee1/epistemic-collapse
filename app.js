@@ -78,7 +78,7 @@ function lineDraw() {
   const lit = $('ll').value, S = gpt ? T.scores.filter(r => r.literature === lit && r.run === 'main') : MD[mod], use = SH.filter(([s]) => S.some(r => r.human_share === s));
   const series = use.map(([s, n, c]) => ({ name: n, color: `var(${c})`, pts: Array.from({ length: 10 }, (_, i) => [i + 1, mean(S.filter(r => r.generation === i + 1 && (i === 0 || r.human_share === s)).map(r => r[k]))]) })), rf = refs(lit, k, 'y'); if (rf[1].y > rf[0].y) { rf[0].below = true; rf[1].below = false; }
   lineChart($('line'), { series, refs: rf, xl: 'Generation' }); $('lk').replaceChildren(el('span', { textContent: 'Examples shown to the model:' }), ...use.map(([, n, c]) => { const i = el('i'); i.style.background = `var(${c})`; return el('span', {}, i, n); }));
-  $('ld').textContent = DEF[k] + ' Lines are averages of three runs.' + (gpt ? '' : ' The Claude models were run with all-AI, half-human and all-human examples, on the ANES papers.');
+  $('ld').textContent = DEF[k] + ' Lines are averages of three runs.' + (gpt ? '' : ' The Claude models were run on the ANES papers; the lines show the human shares run so far.');
 }
 const shade = (td, v) => { td.textContent = v === 0 ? '' : v < .01 ? '<1' : Math.round(v * 100); td.style.background = `color-mix(in srgb, var(--ai) ${(Math.sqrt(v) * 100).toFixed(1)}%, var(--bg))`; td.style.color = v > .3 ? 'var(--on)' : ''; };
 function heatTable(tab, note, cols, rows) { // rows: [key, label, one share per column]
@@ -93,11 +93,13 @@ const SWAP = {
   hm: d => { const o = R.shares; R.shares = o.filter(r => r.kind !== 'ai').concat(d.shares); return () => { R.shares = o; }; },
   tm: d => { const o = [TP, T.topics], k = SH.splice(0); SH.push(...k.filter(([h]) => ONLY.includes(h))); TP = d.tp; T.topics = o[1].filter(r => r.set !== 'arm7_generational_v1').concat(d.topic_scores); return () => { [TP, T.topics] = o; SH.splice(0, SH.length, ...k); }; },
   bm: d => { const o = R.liberal.sets; R.liberal.sets = d.liberal; return () => { R.liberal.sets = o; }; } };
+const PART = { hm: 'shares', tm: 'tp', bm: 'liberal' };
 function modelDraw(id, f) {
+  for (const o of [...$(id).options]) if (o.value !== 'gpt-4o-mini' && !CL[o.value]?.[PART[id]]) o.remove();
   const m = $(id).value, gpt = m === 'gpt-4o-mini', s = $(SHARE[id]); for (const o of s.options) o.disabled = !gpt && !ONLY.includes(+o.value); if (s.selectedOptions[0]?.disabled) s.value = '0.5';
   if (id === 'hm') { if (!gpt) $('hl').value = 'ANES'; $('hl').disabled = !gpt; }
   if (gpt) return f(); const undo = SWAP[id](CL[m]); try { f(); } finally { undo(); }
-  if (id === 'bm') $('bn').textContent = `Zero is the mean human paper. ${CL[m].liberal[`${$('bg').value}|${+$('bs').value}`].n} scored ideas and ${CL[m].liberal.human.n} human papers (ANES). These scores come from a refit of the lean model that adds Claude Fable 5.2's ideas, so the human papers sit slightly differently than in the GPT-4o mini view.`;
+  if (id === 'bm') $('bn').textContent = `Zero is the mean human paper. ${CL[m].liberal[`${$('bg').value}|${+$('bs').value}`].n} scored ideas and ${CL[m].liberal.human.n} human papers (ANES). These scores come from a refit of the lean model that adds the Claude models' ideas, so the human papers sit slightly differently than in the GPT-4o mini view.`;
 }
 function heatDraw() { modelDraw('hm', heatDraw0); }
 function topicDraw() { modelDraw('tm', topicDraw0); }
