@@ -14,7 +14,7 @@ const load = async (f, on) => { const r = await fetch(f); if (!r.ok) throw Error
 const MET = { vendi: 'Vendi score (diversity)', effective_dimensions: 'Effective dimensions', dispersion: 'Dispersion', human_papers_covered: 'Share of human papers covered', distance_from_human: 'Distance from the human mean' };
 const DEF = { vendi: 'Effective diversity of a set of 300 titles and abstracts, measured using embedding similarities.', effective_dimensions: 'Effective dimensionality of the mean-centered embeddings.', dispersion: 'One minus the average similarity between pairs of ideas.', human_papers_covered: 'The share of human papers that lie close to at least one idea in the set.', distance_from_human: 'Euclidean distance between the AI-generated and human-reference centroids.' };
 const SH = [[1, 'All human', '--s4'], [.75, 'Three quarters human', '--s3'], [.5, 'Half human', '--s2'], [.25, 'A quarter human', '--s1'], [0, 'All AI', '--s0']];
-let R, T, TP, MD;
+let R, T, TP, MD, CL;
 
 /* ---- charts ---- */
 /* ---- movement between two states of a plot. Parts that carry the same data-k before and after are moved; new parts fade in ---- */
@@ -87,20 +87,34 @@ function heatTable(tab, note, cols, rows) { // rows: [key, label, one share per 
   tab.replaceChildren(el('caption', { className: 'note', textContent: note, style: 'text-align:left;padding-bottom:6px' }), el('thead', {}, el('tr', {}, el('th', { textContent: '' }), ...cols.map(n => el('th', { textContent: n })))), tb); tab._v = now;
   if (mv.length && !still.matches) play(tab, (t, end) => mv.forEach(([td, a, b]) => shade(td, end ? b : a + (b - a) * t)));
 }
-function heatDraw() {
+/* ---- model menus for the content, topic and lean sections: the Claude data stand in for GPT-4o mini's while a section is drawn ---- */
+const SHARE = { hm: 'hs', tm: 'tp-s', bm: 'bs' }, ONLY = [0, .5, 1];
+const SWAP = {
+  hm: d => { const o = R.shares; R.shares = o.filter(r => r.kind !== 'ai').concat(d.shares); return () => { R.shares = o; }; },
+  tm: d => { const o = [TP, T.topics], k = SH.splice(0); SH.push(...k.filter(([h]) => ONLY.includes(h))); TP = d.tp; T.topics = o[1].filter(r => r.set !== 'arm7_generational_v1').concat(d.topic_scores); return () => { [TP, T.topics] = o; SH.splice(0, SH.length, ...k); }; },
+  bm: d => { const o = R.liberal.sets; R.liberal.sets = d.liberal; return () => { R.liberal.sets = o; }; } };
+function modelDraw(id, f) {
+  const m = $(id).value, gpt = m === 'gpt-4o-mini', s = $(SHARE[id]); for (const o of s.options) o.disabled = !gpt && !ONLY.includes(+o.value); if (s.selectedOptions[0]?.disabled) s.value = '0.5';
+  if (id === 'hm') { if (!gpt) $('hl').value = 'ANES'; $('hl').disabled = !gpt; }
+  if (gpt) return f(); const undo = SWAP[id](CL[m]); try { f(); } finally { undo(); }
+  if (id === 'bm') $('bn').textContent = `Zero is the mean human paper. ${CL[m].liberal[`${$('bg').value}|${+$('bs').value}`].n} scored ideas and ${CL[m].liberal.human.n} human papers (ANES). These scores come from a refit of the lean model that adds Claude Fable 5.2's ideas, so the human papers sit slightly differently than in the GPT-4o mini view.`;
+}
+function heatDraw() { modelDraw('hm', heatDraw0); }
+function topicDraw() { modelDraw('tm', topicDraw0); }
+function heatDraw0() {
   const f = $('hf').value, lit = $('hl').value; $('hs').disabled = lit === 'IR'; if (lit === 'IR') $('hs').value = '0.5'; const s = +$('hs').value, S = R.shares.filter(r => r.literature === lit), hu = S.find(r => r.kind === 'human'), col = [['Human', hu], ['Reworded', S.find(r => r.kind === 'paraphrase')], ...Array.from({ length: 10 }, (_, i) => [String(i + 1), S.find(r => r.kind === 'ai' && r.human_share === s && r.generation === i + 1)])];
   heatTable($('heat'), 'Columns 1 to 10 are generations. Each text counts once, by its main code.' + (lit === 'IR' ? ' For international relations, only the half-human runs were coded.' : ''), col.map(c => c[0]), Object.keys(hu[f]).map(k => [lit + f + k, nice(k), col.map(([, r]) => r?.[f][k] || 0)]));
 }
 /* ---- topic model; shares are in data/topics.json, scores in data/tables.json ---- */
 const TDEF = { effective_topics: ['Effective number of topics', 'How evenly the texts in a set are spread over the topics. It is largest when every topic has the same share.'], dispersion: ['Dispersion', 'The average distance between the topic shares of two texts in the same set.'], human_papers_covered: ['Share of human papers covered', 'The share of human papers whose topics lie close to those of at least one idea in the set.'], distance_from_human: ['Distance from the human mean', 'The distance between the average topic shares of a set and those of the human papers.'] };
-function topicDraw() {
+function topicDraw0() {
   const K = $('tp-k').value, s = $('tp-s').value, m = $('tp-m').value, D = TP[K], S = T.topics.filter(r => r.topics === +K && r.vocabulary === 'balanced');
   heatTable($('tp-heat'), 'Average share of each topic, in percent. Columns 1 to 10 are generations. Topics are named by their four most common words.', ['Human', 'Reworded', ...Array.from({ length: 10 }, (_, i) => String(i + 1))], D.topics.map((t, i) => [K + t, t, [D.human[i], D.paraphrase[i], ...D.ai[s].map(g => g[i])]]));
   const b = x => S.find(r => r.set === x)[m], hu = b('human_benchmark'), pa = b('human_paraphrase'), G = S.filter(r => r.set === 'arm7_generational_v1');
   lineChart($('tp-line'), { xl: 'Generation', series: SH.map(([h, n, c]) => ({ name: n, color: `var(${c})`, pts: G.filter(r => r.human_share === h).map(r => [r.generation, r[m]]) })), refs: [{ name: 'Human papers', y: hu, dash: '6 4', below: pa > hu }, { name: 'Human papers, reworded by AI', y: pa, dash: '2 4', below: pa <= hu }] });
   $('tp-key').replaceChildren(el('span', { textContent: 'Examples shown to the model:' }), ...SH.map(([, n, c]) => { const i = el('i'); i.style.background = `var(${c})`; return el('span', {}, i, n); })); $('tp-d').textContent = TDEF[m][1] + ' Lines are averages over three runs and five random splits of the human papers.';
 }
-const libDraw = () => glide($('lib'), libDraw0);
+const libDraw = () => modelDraw('bm', () => glide($('lib'), libDraw0));
 function libDraw0() {
   const g = $('bg').value, s = +$('bs').value, h = R.liberal.sets.human, a = R.liberal.sets[`${g}|${s}`], E = R.liberal.edges, v = $('lib'); v.replaceChildren(); const W = Math.max(280, v.clientWidth), H = 320, mx = Math.max(...h.share, ...a.share) * 1.08, X = x => 10 + (x + 12) / 24 * (W - 20), Y = y => H - 46 - y / mx * (H - 92); v.setAttribute('viewBox', `0 0 ${W} ${H}`); v.style.height = H + 'px';
   for (const t of [-12, -8, -4, 0, 4, 8, 12]) v.append(sv('line', { x1: X(t), x2: X(t), y1: H - 46, y2: H - 41, stroke: 'var(--mut)' }), sv('text', { x: X(t), y: H - 26, 'text-anchor': 'middle' }, t)); v.append(sv('text', { x: 10, y: H - 5 }, '← more liberal'), sv('text', { x: W - 10, y: H - 5, 'text-anchor': 'end' }, 'less liberal →'));
@@ -180,8 +194,8 @@ tabs.forEach((t, i) => { const b = $('t-' + t); b.onclick = () => { history.repl
 $('xm').onclick = more; $('golib').onclick = () => { history.replaceState(null, '', '#liberal'); show('liberal', true); $('t-liberal').scrollIntoView({ block: 'start' }); };
 opts($('lm'), Object.entries(MET)); opts($('tp-m'), Object.entries(TDEF).map(([k, v]) => [k, v[0]])); opts($('dm'), Object.entries(MET)); opts($('dg'), Object.entries(G).map(([k, v]) => [k, v[0]])); opts($('bg'), Array.from({ length: 10 }, (_, i) => [i + 1, i + 1]));
 { const on = () => !$('results').hidden && !!R && !!T, all = () => GENS.map(Number); stopMap = player($('mp'), all, g => { gen = GENS[g - 1]; mapDraw(); }, on); $('bg').addEventListener('change', player($('bp'), all, g => { $('bg').value = g; libDraw(); }, on)); }
-for (const [ids, f] of [[['ms'], mapDraw], [['lm', 'll', 'lmod'], lineDraw], [['hf', 'hs', 'hl'], heatDraw], [['tp-k', 'tp-s', 'tp-m'], topicDraw], [['bs', 'bg'], libDraw], [['dg', 'dm'], dotDraw]]) ids.forEach(i => $(i).onchange = f);
-(async () => { try { let more; [R, T, TP, more, MD] = await Promise.all([load('data/results.json'), load('data/tables.json'), load('data/topics.json'), load('data/map_more.json'), load('data/models.json')]); Object.assign(R.map, more); } catch (e) { $('results').prepend(el('p', { role: 'alert', textContent: 'The results did not load. Please reload the page.' })); return; }
+for (const [ids, f] of [[['ms'], mapDraw], [['lm', 'll', 'lmod'], lineDraw], [['hm', 'hf', 'hs', 'hl'], heatDraw], [['tm', 'tp-k', 'tp-s', 'tp-m'], topicDraw], [['bm', 'bs', 'bg'], libDraw], [['dg', 'dm'], dotDraw]]) ids.forEach(i => $(i).onchange = f);
+(async () => { try { let more; [R, T, TP, more, MD, CL] = await Promise.all([load('data/results.json'), load('data/tables.json'), load('data/topics.json'), load('data/map_more.json'), load('data/models.json'), load('data/claude.json')]); Object.assign(R.map, more); } catch (e) { $('results').prepend(el('p', { role: 'alert', textContent: 'The results did not load. Please reload the page.' })); return; }
   const from = () => { const h = location.hash.slice(1); show(tabs.includes(h) ? h : 'results'); }; addEventListener('hashchange', from); from();
   { let used = still.matches; const auto = () => { if (used || document.hidden || $('results').hidden) return; used = true; $('mp').click(); }; for (const i of ['mg', 'mp', 'ms']) for (const k of ['pointerdown', 'keydown']) $(i).addEventListener(k, () => { used = true; }); document.addEventListener('visibilitychange', auto); $('t-results').addEventListener('click', () => setTimeout(auto)); auto(); }
   let w = innerWidth, t; addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; clearTimeout(t); t = setTimeout(redraw, 120); } }); new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw); })();
