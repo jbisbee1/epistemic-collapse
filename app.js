@@ -14,7 +14,7 @@ const load = async (f, on) => { const r = await fetch(f); if (!r.ok) throw Error
 const MET = { vendi: 'Vendi score (diversity)', effective_dimensions: 'Effective dimensions', dispersion: 'Dispersion', human_papers_covered: 'Share of human papers covered', distance_from_human: 'Distance from the human mean' };
 const DEF = { vendi: 'Effective diversity of a set of 300 titles and abstracts, measured using embedding similarities.', effective_dimensions: 'Effective dimensionality of the mean-centered embeddings.', dispersion: 'One minus the average similarity between pairs of ideas.', human_papers_covered: 'The share of human papers that lie close to at least one idea in the set.', distance_from_human: 'Euclidean distance between the AI-generated and human-reference centroids.' };
 const SH = [[1, 'All human', '--s4'], [.75, 'Three quarters human', '--s3'], [.5, 'Half human', '--s2'], [.25, 'A quarter human', '--s1'], [0, 'All AI', '--s0']];
-let R, T, TP;
+let R, T, TP, MD;
 
 /* ---- charts ---- */
 /* ---- movement between two states of a plot. Parts that carry the same data-k before and after are moved; new parts fade in ---- */
@@ -74,10 +74,11 @@ function mapDraw() {
 }
 const refs = (lit, k, key) => [['human', 'Human papers', '6 4'], ['paraphrase', 'Human papers, reworded by AI', '2 4']].map(([s, n, dash], i) => { const v = T.benchmarks.find(b => b.literature === lit && b.set === s)[k]; return { name: n, [key]: v, dash, below: i === 1 }; });
 function lineDraw() {
-  const k = $('lm').value, lit = $('ll').value, S = T.scores.filter(r => r.literature === lit && r.run === 'main'), use = SH.filter(([s]) => S.some(r => r.human_share === s));
+  const k = $('lm').value, mod = $('lmod').value, gpt = mod === 'gpt-4o-mini'; $('ll').disabled = !gpt; if (!gpt) $('ll').value = 'ANES';
+  const lit = $('ll').value, S = gpt ? T.scores.filter(r => r.literature === lit && r.run === 'main') : MD[mod], use = SH.filter(([s]) => S.some(r => r.human_share === s));
   const series = use.map(([s, n, c]) => ({ name: n, color: `var(${c})`, pts: Array.from({ length: 10 }, (_, i) => [i + 1, mean(S.filter(r => r.generation === i + 1 && (i === 0 || r.human_share === s)).map(r => r[k]))]) })), rf = refs(lit, k, 'y'); if (rf[1].y > rf[0].y) { rf[0].below = true; rf[1].below = false; }
   lineChart($('line'), { series, refs: rf, xl: 'Generation' }); $('lk').replaceChildren(el('span', { textContent: 'Examples shown to the model:' }), ...use.map(([, n, c]) => { const i = el('i'); i.style.background = `var(${c})`; return el('span', {}, i, n); }));
-  $('ld').textContent = DEF[k] + ' Lines are averages of three runs.';
+  $('ld').textContent = DEF[k] + ' Lines are averages of three runs.' + (gpt ? '' : ' The Claude models were run with all-AI, half-human and all-human examples, on the ANES papers.');
 }
 const shade = (td, v) => { td.textContent = v === 0 ? '' : v < .01 ? '<1' : Math.round(v * 100); td.style.background = `color-mix(in srgb, var(--ai) ${(Math.sqrt(v) * 100).toFixed(1)}%, var(--bg))`; td.style.color = v > .3 ? 'var(--on)' : ''; };
 function heatTable(tab, note, cols, rows) { // rows: [key, label, one share per column]
@@ -179,8 +180,8 @@ tabs.forEach((t, i) => { const b = $('t-' + t); b.onclick = () => { history.repl
 $('xm').onclick = more; $('golib').onclick = () => { history.replaceState(null, '', '#liberal'); show('liberal', true); $('t-liberal').scrollIntoView({ block: 'start' }); };
 opts($('lm'), Object.entries(MET)); opts($('tp-m'), Object.entries(TDEF).map(([k, v]) => [k, v[0]])); opts($('dm'), Object.entries(MET)); opts($('dg'), Object.entries(G).map(([k, v]) => [k, v[0]])); opts($('bg'), Array.from({ length: 10 }, (_, i) => [i + 1, i + 1]));
 { const on = () => !$('results').hidden && !!R && !!T, all = () => GENS.map(Number); stopMap = player($('mp'), all, g => { gen = GENS[g - 1]; mapDraw(); }, on); $('bg').addEventListener('change', player($('bp'), all, g => { $('bg').value = g; libDraw(); }, on)); }
-for (const [ids, f] of [[['ms'], mapDraw], [['lm', 'll'], lineDraw], [['hf', 'hs', 'hl'], heatDraw], [['tp-k', 'tp-s', 'tp-m'], topicDraw], [['bs', 'bg'], libDraw], [['dg', 'dm'], dotDraw]]) ids.forEach(i => $(i).onchange = f);
-(async () => { try { let more; [R, T, TP, more] = await Promise.all([load('data/results.json'), load('data/tables.json'), load('data/topics.json'), load('data/map_more.json')]); Object.assign(R.map, more); } catch (e) { $('results').prepend(el('p', { role: 'alert', textContent: 'The results did not load. Please reload the page.' })); return; }
+for (const [ids, f] of [[['ms'], mapDraw], [['lm', 'll', 'lmod'], lineDraw], [['hf', 'hs', 'hl'], heatDraw], [['tp-k', 'tp-s', 'tp-m'], topicDraw], [['bs', 'bg'], libDraw], [['dg', 'dm'], dotDraw]]) ids.forEach(i => $(i).onchange = f);
+(async () => { try { let more; [R, T, TP, more, MD] = await Promise.all([load('data/results.json'), load('data/tables.json'), load('data/topics.json'), load('data/map_more.json'), load('data/models.json')]); Object.assign(R.map, more); } catch (e) { $('results').prepend(el('p', { role: 'alert', textContent: 'The results did not load. Please reload the page.' })); return; }
   const from = () => { const h = location.hash.slice(1); show(tabs.includes(h) ? h : 'results'); }; addEventListener('hashchange', from); from();
   { let used = still.matches; const auto = () => { if (used || document.hidden || $('results').hidden) return; used = true; $('mp').click(); }; for (const i of ['mg', 'mp', 'ms']) for (const k of ['pointerdown', 'keydown']) $(i).addEventListener(k, () => { used = true; }); document.addEventListener('visibilitychange', auto); $('t-results').addEventListener('click', () => setTimeout(auto)); auto(); }
   let w = innerWidth, t; addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; clearTimeout(t); t = setTimeout(redraw, 120); } }); new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw); })();
