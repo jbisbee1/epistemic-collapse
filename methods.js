@@ -22,9 +22,14 @@ window.METHODS = {
     'AI writing may look more alike only because of its style. To check, GPT-4o mini rewrote each human paper in its own words, keeping the question, data, methods and findings. These reworded papers are scored the same way.',
     'Paraphrasing human papers shifts several embedding measures toward the AI-generated papers, but substantial differences remain. The magnitude of this shift varies across measures. This comparison does not isolate the causal contribution of writing style.'] },
   map: { t: 'How the map is drawn', b: [
-    'The map uses principal component analysis, which finds the directions in which the human papers differ most. It is fit on the human papers only. AI ideas are then placed on the same two directions, so the axes do not change between generations.',
+    'The map uses principal component analysis, which finds the directions in which the human papers differ most. It is fit on the human papers only. AI ideas are then placed on the same two directions, so the axes do not change between generations or models.',
+    'Each ellipse is drawn from the average and spread of a set and holds about 80% of it if the set follows a normal distribution. A generation pools the ideas of three separate runs, so its ellipse also reflects differences between the runs.',
     'The first two principal components explain about 9% of the variation among human-paper embeddings. Proximity in this projection does not necessarily imply similarity across all 1,536 dimensions.',
     'All measures on this page use the full embeddings, not the map.'] },
+  titles: { t: 'Titles and distances', b: [
+    'A title counts toward a theme when it contains the word, or begins with it, whatever the capitalization. Only titles are searched, not abstracts. A title can count toward more than one theme.',
+    'The distance of an idea is the Euclidean distance between its embedding and that of the nearest human paper, using all 1,536 dimensions. Titles that appear more than once are listed once.',
+    'For reference, the median human paper lies 0.77 from its nearest human paper, and the most isolated one lies 1.10. In the paper, Table 1 lists these ideas for GPT-4o mini and Claude Fable 5.2 with half human inputs.'] },
   vendi: { t: 'Vendi score', b: [
     'The Vendi score estimates how many fully distinct texts a set contains. It is 1 if all 300 texts are identical and 300 if they have nothing in common.',
     'For example, human ANES papers score 31.0. They are about as varied as 31 texts with nothing in common.',
