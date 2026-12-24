@@ -87,19 +87,20 @@ function heatTable(tab, note, cols, rows) { // rows: [key, label, one share per 
   tab.replaceChildren(el('caption', { className: 'note', textContent: note, style: 'text-align:left;padding-bottom:6px' }), el('thead', {}, el('tr', {}, el('th', { textContent: '' }), ...cols.map(n => el('th', { textContent: n })))), tb); tab._v = now;
   if (mv.length && !still.matches) play(tab, (t, end) => mv.forEach(([td, a, b]) => shade(td, end ? b : a + (b - a) * t)));
 }
+const FABLE = 'claude-fable-5-2';
 /* ---- model menus for the content, topic and lean sections: the Claude data stand in for GPT-4o mini's while a section is drawn ---- */
-const SHARE = { hm: 'hs', tm: 'tp-s', bm: 'bs' }, ONLY = [0, .5, 1];
+const SHARE = { hm: 'hs', tm: 'tp-s', bm: 'bs' }, ONLY = [0, .5, 1], runs = (id, d) => id === 'tm' ? Object.keys(d.tp['8'].ai).map(Number) : ONLY;
 const SWAP = {
   hm: d => { const o = R.shares; R.shares = o.filter(r => r.kind !== 'ai').concat(d.shares); return () => { R.shares = o; }; },
-  tm: d => { const o = [TP, T.topics], k = SH.splice(0); SH.push(...k.filter(([h]) => ONLY.includes(h))); TP = d.tp; T.topics = o[1].filter(r => r.set !== 'arm7_generational_v1').concat(d.topic_scores); return () => { [TP, T.topics] = o; SH.splice(0, SH.length, ...k); }; },
+  tm: (d, on) => { const o = [TP, T.topics], k = SH.splice(0); SH.push(...k.filter(([h]) => on.includes(h))); TP = d.tp; T.topics = o[1].filter(r => r.set !== 'arm7_generational_v1').concat(d.topic_scores); return () => { [TP, T.topics] = o; SH.splice(0, SH.length, ...k); }; },
   bm: d => { const o = R.liberal.sets; R.liberal.sets = d.liberal; return () => { R.liberal.sets = o; }; } };
 const PART = { hm: 'shares', tm: 'tp', bm: 'liberal' };
 function modelDraw(id, f) {
   for (const o of [...$(id).options]) if (o.value !== 'gpt-4o-mini' && !CL[o.value]?.[PART[id]]) o.remove();
-  const m = $(id).value, gpt = m === 'gpt-4o-mini', s = $(SHARE[id]); for (const o of s.options) o.disabled = !gpt && !ONLY.includes(+o.value); if (s.selectedOptions[0]?.disabled) s.value = '0.5';
+  const m = $(id).value, gpt = m === 'gpt-4o-mini', s = $(SHARE[id]), on = gpt ? null : runs(id, CL[m]); for (const o of s.options) o.disabled = !gpt && !on.includes(+o.value); if (s.selectedOptions[0]?.disabled) s.value = '0.5';
   if (id === 'hm') { if (!gpt) $('hl').value = 'ANES'; $('hl').disabled = !gpt; }
-  if (gpt) return f(); const undo = SWAP[id](CL[m]); try { f(); } finally { undo(); }
-  if (id === 'bm') $('bn').textContent = `Zero is the mean human paper. ${CL[m].liberal[`${$('bg').value}|${+$('bs').value}`].n} scored ideas and ${CL[m].liberal.human.n} human papers (ANES). These scores come from a refit of the lean model that adds the Claude models' ideas, so the human papers sit slightly differently than in the GPT-4o mini view.`;
+  if (gpt) return f(); const undo = SWAP[id](CL[m], on); try { f(); } finally { undo(); }
+  if (id === 'bm') $('bn').textContent = `Zero is the mean human paper. ${CL[m].liberal[`${$('bg').value}|${+$('bs').value}`].n} scored ideas and ${CL[m].liberal.human.n} human papers (ANES). These scores come from a refit of the lean model that adds the Claude models' ideas, so the human papers sit slightly differently than in the GPT-4o mini view.` + (m === FABLE ? ' In the paper\'s direct comparisons, a first-generation Claude Fable 5.2 idea was judged more liberal than a human paper it drew on 73% of the time.' : '');
 }
 function heatDraw() { modelDraw('hm', heatDraw0); }
 function topicDraw() { modelDraw('tm', topicDraw0); }
